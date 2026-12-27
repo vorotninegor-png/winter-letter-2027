@@ -1374,11 +1374,10 @@
     const chunk=Math.floor(n/s.size),key=s.id+'-'+chunk;
     keep.add(key);
     if(activeStrips.has(key))return;
-    const block=document.getElementById('cel-'+key);
-    if(!block)return;
+
     const image=new Image();image.decoding='async';
     activeStrips.set(key,image);
-    image.src='data:image/webp;base64,'+block.textContent;
+    image.src='media/cel-'+key+'.webp';
     image.decode().then(()=>{if(activeStrips.has(key))lastVerseTime=-1}).catch(()=>{});
   }
   function bufferFilm(t,n){
@@ -3384,6 +3383,7 @@
   const yard=makeYard();
 
   let elapsed = 0, last, drawn = -1,mainFrame=0;
+  let lastBoot=document.getElementById('boot');
   const handset=matchMedia('(pointer:coarse), (hover:none) and (max-width:1024px)');
   const portrait=matchMedia('(orientation:portrait)');
   const turn=document.createElement('dialog');
@@ -3395,7 +3395,7 @@
   const playAgain=turn.querySelector('button');
   playAgain.style.cssText='border:1px solid #dfc392;background:none;color:inherit;padding:10px 20px;border-radius:25px;font:inherit';
   let heldForTurn=false,resumeSong=false,pausedMotion=[];
-  const needsTurn=()=>portrait.matches&&(handset.matches||navigator.maxTouchPoints>0&&screen.width<=1024);
+  const needsTurn=()=>portrait.matches&&(handset.matches||navigator.maxTouchPoints>0&&window.screen.width<=1024);
   function orientation(){
     if(needsTurn()){
       turn.querySelector('p').textContent='Поверни телефон горизонтально';playAgain.hidden=true;
@@ -3403,7 +3403,7 @@
       if(!heldForTurn){
         heldForTurn=true;resumeSong=!song.paused&&!song.ended;
         song.pause();pauseReel();yard.orientation(true);
-        pausedMotion=document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.target?.closest('#winter-play,#intro'));
+        pausedMotion=(document.getAnimations?.()||[]).filter(a=>a.playState==='running'&&a.effect?.target?.closest('#winter-play,#intro'));
         pausedMotion.forEach(a=>a.pause())
       }
     }else if(heldForTurn){
@@ -3420,7 +3420,8 @@
     }
   }
   playAgain.onclick=()=>{if(!needsTurn())song.play().then(()=>turn.close()).catch(()=>{})};
-  portrait.addEventListener('change',orientation);
+  if(portrait.addEventListener)portrait.addEventListener('change',orientation);
+  else portrait.addListener(orientation);
   window.addEventListener('resize',orientation);
   song.addEventListener('play',()=>{if(heldForTurn){resumeSong=true;song.pause()}});
   orientation();
@@ -3433,6 +3434,7 @@
       mainFrame=requestAnimationFrame(frame);
       return;
     }
+    if(lastBoot){lastBoot.remove();lastBoot=null}
     air.advance(now,dt,width,height);
     elapsed += dt;
     cues.forEach(([start, end], i) => {
@@ -3453,7 +3455,7 @@
   }
   function layout() { if(inWinter)return; resize(); layoutStage(); sizeClip(); }
   layout();
-  preload(0);
+  setTimeout(()=>{if(pressed===null&&!inWinter)preload(0)},4500);
   if (spruce.complete) prepareTree();
   else spruce.addEventListener('load',prepareTree,{once:true});
   window.addEventListener('resize', layout);
