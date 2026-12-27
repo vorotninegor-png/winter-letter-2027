@@ -1532,7 +1532,7 @@
   }
 
   // Full-frame masters. Activate only delivered silent MP4s, indexed by section 6.x.
-  const masters = new Map([[1,"scene-01.mp4"],[2,"city-02.mp4"],[3,"scene-03.mp4"],[4,"scene-04.mp4"],[5,"scene-05.mp4"],[6,"scene-06.mp4"],[7,"scene-07.mp4"],[8,"scene-08.mp4"],[10,"scene-10.mp4"],[11,"arina-11.mp4"],[12,"scene-12.mp4"],[13,"scene-13.mp4"],[14,"scene-14.mp4"],[15,"scene-15.mp4"],[16,"scene-16.mp4"],[17,"scene-17.mp4"],[18,"scene-18.mp4"],[19,"scene-19.mp4"]]);
+  const masters = new Map([[1,"scene-01.mp4"],[2,"city-02.mp4"],[3,"calendar-03.mp4"],[4,"scene-04.mp4"],[5,"photo-05.mp4"],[6,"scene-06.mp4"],[7,"scene-07.mp4"],[8,"scene-08.mp4"],[10,"scene-10.mp4"],[11,"arina-11.mp4"],[12,"scene-12.mp4"],[13,"scene-13.mp4"],[14,"scene-14.mp4"],[15,"scene-15.mp4"],[16,"scene-16.mp4"],[17,"scene-17.mp4"],[18,"scene-18.mp4"],[19,"scene-19.mp4"]]);
   const cutList = [
     [1,1],[2,2],[3,3],[4,4],[5,5],[7,6],
     [9,7],[11,8],[13,9],[15,10],[17,11],[19,12],[21,13],[23,14],
