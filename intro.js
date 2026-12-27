@@ -6,7 +6,7 @@
   const heart = document.querySelector('#heart');
   const fire = heart.getContext('2d');
   const source = new Image();
-  source.src = 'heart_high_quality.png';
+  const parcelLoaders=[];
   const writingTimes = [5.9, 8.8, 3];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cues = reduced
@@ -1218,7 +1218,7 @@
     lastIndex=index;
     const keep=new Set();
     let n=0,prior=-1;
-    for(let i=index;i<score.length&&n<3;i++){
+    for(let i=index;i<score.length&&n<2;i++){
       const key=score[i].scene;
       if(key!==prior){n++;keep.add(key);prior=key;}
     }
@@ -1552,7 +1552,8 @@
     if(i<0)return false;
     const shot=shots[i],next=shots[i+1];
     const previous=shots[i-1];
-    const keep=new Set([shot.key,next?.key]);
+    const keep=new Set([shot.key]);
+    if(next && shot.end-t<=7)keep.add(next.key);
     if(previous)reel.get(previous.key)?.pause();
     if(previous&&t-shot.start<1.2)keep.add(previous.key);
     for(const k of reel.keys())if(!keep.has(k))discardVideo(k);
@@ -2366,7 +2367,7 @@
           if(b.pixels[(y*70+x)*4+3]>120)b.bits.push({x:x*2,y:y*2,a:random()*tau,d:random()})
         }
       };
-      im.src=getComputedStyle(gifts[i].node).backgroundImage.slice(4,-1).replace(/^["']|["']$/g,'');
+      parcelLoaders.push(()=>{im.src=getComputedStyle(gifts[i].node).backgroundImage.slice(4,-1).replace(/^["']|["']$/g,'');});
       return b
     });
     function cut(b){
@@ -3330,7 +3331,8 @@
     }
     $('#reset-snow').onclick=()=>{dialog.returnValue='';dialog.showModal()};
     dialog.onclose=()=>{if(dialog.returnValue==='reset')reset()};
-    const music=soundtrack?new Audio(soundtrack):null;
+    const music=soundtrack?new Audio():null;
+    if(music){music.preload='none';music.src=soundtrack}
     if(music)music.loop=true;
     $('#again').onclick=()=>{if(!switching){music?.pause();replay()}};
     function draw(now){
@@ -3426,6 +3428,21 @@
   song.addEventListener('play',()=>{if(heldForTurn){resumeSong=true;song.pause()}});
   orientation();
 
+  // Use the intro clock so rotating or hiding the phone also holds the queue.
+  const steps=[
+    [1,()=>{source.src='heart_high_quality.png'}],
+    ...parcelLoaders.map((load,i)=>[3+i*.82,load]),
+    [9,()=>{spruce.src=spruce.dataset.src}],
+    [12,()=>{song.preload='auto';song.src=song.dataset.src;song.load()}],
+    [18,()=>preload(0)]
+  ];
+  let nextStep=0;
+  function warmIntro(){
+    if(document.hidden||pressed!==null)return;
+    while(nextStep<steps.length && elapsed>=steps[nextStep][0]*(reduced?.58:1)){
+      steps[nextStep++][1]();
+    }
+  }
   function frame(now) {
     if(inWinter||heldForTurn)return;
     const dt = last == null ? 0 : Math.min(.08, (now - last) / 1000);
@@ -3437,6 +3454,7 @@
     if(lastBoot){lastBoot.remove();lastBoot=null}
     air.advance(now,dt,width,height);
     elapsed += dt;
+    warmIntro();
     cues.forEach(([start, end], i) => {
       if (elapsed < start || lines[i].hidden) return;
       fadeLetters(i, elapsed - start, elapsed - end);
@@ -3455,12 +3473,12 @@
   }
   function layout() { if(inWinter)return; resize(); layoutStage(); sizeClip(); }
   layout();
-  setTimeout(()=>{if(pressed===null&&!inWinter)preload(0)},4500);
-  if (spruce.complete) prepareTree();
-  else spruce.addEventListener('load',prepareTree,{once:true});
+
+  spruce.addEventListener('load',prepareTree,{once:true});
   window.addEventListener('resize', layout);
   document.addEventListener('visibilitychange', () => { last = undefined; });
   if (DEBUG_SCENES) {
+    for(const [,load] of steps)load();nextStep=steps.length;
     const selected=score.find(item=>item.id===DEBUG_SCENES);
     if (selected) {
       const preview=()=>{
