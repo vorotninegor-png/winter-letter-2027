@@ -803,28 +803,65 @@
     });
   }
 
-  function retrySong() {
-    pending = false;
-    openButton.disabled = false;
-    openButton.setAttribute('aria-label','Повторить запуск песни');
-    openButton.title = 'Повторить запуск песни';
-    label.animate?.([{opacity:.32},{opacity:1}],{duration:500});
+  const startNote=document.createElement('span');
+  startNote.setAttribute('role','status');
+  startNote.style.cssText='position:absolute;inset:0;display:grid;place-items:center;font:italic .64em Georgia,serif;pointer-events:none';
+  openButton.append(startNote);
+  const originalName=openButton.getAttribute('aria-label');
+  let startId=0, slowTimer, waitingForGifts=false, reloadSong=false;
+  function startMessage(text){
+    label.style.visibility=text?'hidden':'';
+    startNote.textContent=text;
+    openButton.setAttribute('aria-label',text||originalName);
   }
-  openButton.addEventListener('click', () => {
-    if (!readyToOpen || pending || pressed !== null || openButton.disabled) return;
-    pending = true;
-    openButton.disabled = true;
-    try {
-      song.currentTime = 0;
-      unlockFade();
-      const play = song.play();
-      Promise.resolve(play).then(() => {
-        pressed = elapsed;
-        pending = false;
+  function retrySong(id){
+    if(id!==startId||pressed!==null)return;
+    clearTimeout(slowTimer);
+    pending=waitingForGifts=false;
+    reloadSong=!!song.error||song.networkState===3;
+    openButton.disabled=false;
+    startMessage('Повторить запуск');
+  }
+  function playGift(id){
+    clearTimeout(slowTimer);
+    slowTimer=setTimeout(()=>{
+      if(id!==startId||!pending)return;
+      openButton.disabled=false;
+      startMessage('Повторить загрузку');
+    },15000);
+    try{
+      Promise.resolve(song.play()).then(()=>{
+        if(id!==startId)return;
+        clearTimeout(slowTimer);
+        openButton.disabled=true;
+        if(!gifts.every(g=>g.opacity===1)){
+          song.pause();song.currentTime=0;
+          waitingForGifts=true;
+          startMessage('Открываю…');
+          return;
+        }
+        startMessage('');
+        pressed=elapsed;
+        pending=false;
         enableSkip();
         seedStorm();
-      },retrySong);
-    } catch { retrySong(); }
+      },()=>retrySong(id));
+    }catch{retrySong(id)}
+  }
+  openButton.addEventListener('click',()=>{
+    if(pressed!==null||openButton.disabled)return;
+    const id=++startId;
+    const reload=pending||reloadSong||song.error;
+    pending=true;waitingForGifts=reloadSong=false;
+    openButton.disabled=true;
+    startMessage('Загрузка…');
+    try{
+      unlockFade();
+      if(!song.getAttribute('src')&&song.dataset.src)song.src=song.dataset.src;
+      if(reload)song.load();
+      if(song.currentTime)song.currentTime=0;
+      playGift(id);
+    }catch{retrySong(id)}
   });
 
   function dissolve(t) {
@@ -1777,8 +1814,8 @@
     }
     if (giftsAt !== null && pressed === null) {
       showGifts();
-      if (!pending && openButton.disabled && gifts.every(g => g.opacity === 1)) {
-        openButton.disabled = false;
+      if (waitingForGifts && gifts.every(g => g.opacity === 1)) {
+        waitingForGifts=false;playGift(startId);
       }
     }
     if (pressed === null) {
@@ -1786,6 +1823,7 @@
 
       const inkAge = age - formation;
       openButton.style.opacity = smooth(1 + inkAge / (reduced ? .7 : 1.06));
+      if (!pending && inkAge >= -.3) openButton.disabled=false;
       if (inkAge < 0) return;
       streams = null;
       if (!reduced) drawInk(labelIndex, inkAge);
@@ -3477,7 +3515,7 @@
     [1,()=>{source.src='heart_high_quality.png'}],
     ...parcelLoaders.map((load,i)=>[3+i*.82,load]),
     [9,()=>{spruce.src=spruce.dataset.src}],
-    [12,()=>{song.preload='auto';song.src=song.dataset.src;song.load()}],
+    [2,()=>{song.preload='auto';song.src=song.dataset.src;song.load()}],
 
   ];
   let nextStep=0;
