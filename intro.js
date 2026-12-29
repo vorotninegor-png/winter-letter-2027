@@ -1300,6 +1300,7 @@
   }
   function snowOn(f,t,wind=0,count=180,mask=null){
     f.save();if(mask)f.clip(new Path2D(mask));
+    const baseAlpha=f.globalAlpha;
     const time=reduced?0:t,zoom=Math.max(.01,Math.min(width/W,height/H));
     for(let k=0;k<count;k++){
       const p=flakes[k%flakes.length];
@@ -1307,7 +1308,7 @@
       let x=((k*121.33+7000+wind*time+9*Math.sin(time*.8+p.phase))%620)-10;
       const offset=air.layer(f,k,x,y,p.r,zoom);
       x+=offset.offsetX||0;y+=offset.offsetY||0;
-      f.globalAlpha=.22+p.alpha*.43;
+      f.globalAlpha=baseAlpha*(.22+p.alpha*.43);
       if(wind<-16) path(f,'M'+x+' '+y+'l-3 4','#f2f6ff',p.r*.46);
       else oval(f,x,y,p.r*.56,p.r*.56,'#f5f8ff');
     }
@@ -1497,7 +1498,7 @@
     const master=reel.get(cutList.find(([id])=>id===take.id)?.[1]);
     if(!master||master.readyState<2||!master.videoWidth||master.seeking)return;
     // Draw decoded frames at the display resolution. Only transitions need a scratch canvas.
-    const mask=opacity<1&&t<200&&!windowView&&!reduced&&[7,12,3,11,4].includes(k);
+    const mask=opacity<1&&t<200&&!windowView&&!reduced&&[12,3,11,4].includes(k);
     let f;
     if(mask){
       f=layer.getContext('2d');
@@ -1512,7 +1513,7 @@
     film.save();
     film.globalAlpha=opacity;
     if(mask){
-      if(k===7||k===12){
+      if(k===12){
         snowOn(f,Math.max(0,t-take.start),-44,Math.floor(490*(1-opacity)));
       }else if(k===3||k===11||k===4){
         film.globalAlpha=1;
@@ -1533,6 +1534,15 @@
     film.fillRect(width-x,y,Math.max(0,x-sx),h);
     film.imageSmoothingQuality='high';
     film.drawImage(mask?layer:master,x,y,w,h);
+    if(k===7&&!reduced){
+      film.translate(x,y);film.scale(w/W,h/H);
+      film.beginPath();film.rect(0,0,W,H);film.clip();
+      const age=Math.max(0,t-take.start);
+      film.globalAlpha=opacity*.67;
+      snowOn(film,age*1.55,-24,310);
+      film.globalAlpha=opacity*.85;
+      snowOn(film,age*2.9+8,-30,96);
+    }
     film.restore();
   }
   function finalWords(c,t) {
@@ -1582,6 +1592,52 @@
     key,start:score[line-1].start,end:score[(cutList[i+1]?.[0]||score.length+1)-2].end
   }));
   const reel=new Map();
+  // Keep compressed files ahead of playback without allocating extra decoders.
+  const bufferedFiles=new Map();
+  let pendingFile=null,head=-1;
+  function fillQueue(){
+    if(head<0||pendingFile||document.hidden||heldForTurn||location.protocol==='file:')return;
+    const upcoming=shots.slice(head,head+(lowPower?4:6));
+    const candidate=upcoming.find(s=>!bufferedFiles.has(s.key)&&!reel.has(s.key));
+    if(!candidate)return;
+    const key=candidate.key,req=new XMLHttpRequest();
+    pendingFile={key,req};
+    req.open('GET',masters.get(key));
+    req.responseType='blob';
+    let timer;
+    const watch=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>req.abort(),15000);
+    };
+    req.onprogress=e=>{
+      watch();
+      if(e.lengthComputable)pendingFile.percent=Math.floor(100*e.loaded/e.total);
+    };
+    req.onloadend=()=>{
+      clearTimeout(timer);
+      if(pendingFile?.req!==req)return;
+      pendingFile=null;
+      const ok=req.status===200&&req.response?.size>0;
+      bufferedFiles.set(key,ok?URL.createObjectURL(req.response):null);
+      fillQueue();
+    };
+    watch();req.send();
+  }
+  function advanceQueue(index){
+    if(head===index)return;
+    head=index;
+    const wanted=new Set(index<0?[]:shots.slice(index,index+6).map(s=>s.key));
+    if(pendingFile&&!wanted.has(pendingFile.key)){
+      const {req}=pendingFile;pendingFile=null;req.abort();
+    }
+    for(const [key,url] of bufferedFiles){
+      if(wanted.has(key)||reel.has(key))continue;
+      if(url)URL.revokeObjectURL(url);
+      bufferedFiles.delete(key);
+    }
+    fillQueue();
+  }
+  document.addEventListener('visibilitychange',fillQueue);
   function discardVideo(key){
     const v=reel.get(key);
     v.pause();v.removeAttribute('src');v.load();reel.delete(key);
@@ -1597,11 +1653,13 @@
     if(previous)reel.get(previous.key)?.pause();
     if(previous&&t-shot.start<1.2)keep.add(previous.key);
     for(const k of reel.keys())if(!keep.has(k))discardVideo(k);
+    advanceQueue(i);
     for(const key of keep){
       if(!masters.has(key)||reel.has(key))continue;
+      if(location.protocol!=='file:'&&!bufferedFiles.has(key))continue;
       const v=document.createElement('video');
       v.muted=v.defaultMuted=v.playsInline=true;
-      v.preload='auto';v.src=masters.get(key);reel.set(key,v);v.load();
+      v.preload='auto';v.src=bufferedFiles.get(key)||masters.get(key);reel.set(key,v);v.load();
     }
     const v=reel.get(shot.key);
     if(t<shot.start)return true;
@@ -1639,8 +1697,10 @@
   resumeClip.onclick=()=>{
     const shot=shots.find(s=>song.currentTime<s.end)||shots[shots.length-1];
     const video=reel.get(shot.key);
-    if(video&&(video.error||video.blocked||video.readyState<2)){
-      video.blocked=false;video.load();
+    if(!video)return;
+    if(video.error||video.blocked||video.readyState<2){
+      video.blocked=false;
+      if(video.error){video.src=masters.get(shot.key);video.load()}
       video.play().catch(()=>{});
       stalledAt=performance.now();resumeClip.hidden=true;
     }else resumeClock();
@@ -1655,7 +1715,10 @@
       if(stalledAt===null){stalledAt=now;song.pause()}
       const delay=now-stalledAt;
       if(delay>650){
-        resumeClip.textContent=delay>6000?'Повторить загрузку':'Загружаю видео…';
+        const active=reel.get((shots.find(s=>t<s.end)||shots.at(-1)).key);
+        const percent=!active?pendingFile?.percent:null;
+        resumeClip.textContent=active?.blocked?'Продолжить':active?.error?'Повторить загрузку':
+          percent!=null?'Загружаю видео… '+percent+'%':'Загружаю видео…';
         resumeClip.hidden=false;
       }
     }
@@ -1867,6 +1930,7 @@
   }
   function releaseFilm(){
     for(const key of reel.keys())discardVideo(key);
+    advanceQueue(-1);
     for(const im of activeStrips.values())im.removeAttribute('src');
     activeStrips.clear();
     frames.clear();prepared.clear();lastIndex=-1;
@@ -3493,6 +3557,7 @@
     }else if(heldForTurn){
       const run=resumeSong&&!inWinter;
       heldForTurn=false;resumeSong=false;turn.close();last=undefined;
+      fillQueue();
       pausedMotion.forEach(a=>{if(a.playState==='paused')a.play()});pausedMotion=[];
       yard.orientation(false);
       if(!inWinter){cancelAnimationFrame(mainFrame);mainFrame=requestAnimationFrame(frame)}
@@ -3513,9 +3578,10 @@
   // Use the intro clock so rotating or hiding the phone also holds the queue.
   const steps=[
     [1,()=>{source.src='heart_high_quality.png'}],
+    [2,()=>{song.preload='auto';song.src=song.dataset.src;song.load()}],
+    [2.5,()=>advanceQueue(0)],
     ...parcelLoaders.map((load,i)=>[3+i*.82,load]),
     [9,()=>{spruce.src=spruce.dataset.src}],
-    [2,()=>{song.preload='auto';song.src=song.dataset.src;song.load()}],
 
   ];
   let nextStep=0;
@@ -3538,6 +3604,7 @@
     air.advance(now,dt,width,height);
     elapsed += dt;
     warmIntro();
+    if(elapsed>=2.5&&pressed===null&&location.protocol==='file:'&&!reel.size)cueVideo(0);
     cues.forEach(([start, end], i) => {
       if (elapsed < start || lines[i].hidden) return;
       fadeLetters(i, elapsed - start, elapsed - end);
