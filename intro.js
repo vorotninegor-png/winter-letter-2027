@@ -1508,8 +1508,8 @@
       f.drawImage(master,0,0,W,H);
     }
     const fit=Math.min(width/W,height/H);
-    const cropView=windowView?1-.24*ramp(t,15.1,18.68):1;
-    const w=W*fit*cropView,h=H*fit*cropView;
+
+    const w=W*fit,h=H*fit;
     film.save();
     film.globalAlpha=opacity;
     if(mask){
@@ -1527,9 +1527,9 @@
     backdrop.addColorStop(0,'#0b1a2d');backdrop.addColorStop(1,'#050e1a');
     film.fillStyle=backdrop;
     const x=(width-w)/2,y=(height-h)/2;
-    const sx=(1-cropView)*width/2,sy=(1-cropView)*height/2;
-    film.fillRect(sx,sy,width*cropView,Math.max(0,y-sy));
-    film.fillRect(sx,height-y,width*cropView,Math.max(0,y-sy));
+    const sx=0,sy=0;
+    film.fillRect(sx,sy,width,Math.max(0,y-sy));
+    film.fillRect(sx,height-y,width,Math.max(0,y-sy));
     film.fillRect(sx,y,Math.max(0,x-sx),h);
     film.fillRect(width-x,y,Math.max(0,x-sx),h);
     film.imageSmoothingQuality='high';
@@ -1602,7 +1602,7 @@
     if(!candidate)return;
     const key=candidate.key,req=new XMLHttpRequest();
     pendingFile={key,req};
-    req.open('GET',masters.get(key));
+    req.open('GET',masters.get(key)+([5,6].includes(key)?'?album=2':''));
     req.responseType='blob';
     let timer;
     const watch=()=>{
@@ -1730,14 +1730,7 @@
     const c=score[index];
     lastVerseTime=t;
 
-    const framed=t>=15.1&&t<23.17;
-    cabin.hidden=!framed;
-    sky.style.transform=framed?'scale('+(1-.24*ramp(t,15.1,18.68))+')':'';
-    if(framed){
-      cabin.style.transform='scale('+((1-.24*ramp(t,15.1,18.68))/.76)+')';
-      cabin.style.opacity=ramp(t,15.1,15.8)*(1-ramp(t,22.24,23.17));
-      frost.style.opacity=0;
-    }
+    cabin.hidden=true;
     screen.hidden=t<15.1;
     if(screen.hidden)return;
     film.clearRect(0,0,width,height);
